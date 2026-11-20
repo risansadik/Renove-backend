@@ -30,6 +30,11 @@ export class AvailabilityRepository implements IAvailabilityRepository {
     const list = await AvailabilityModel.find({ therapistId });
     return list.map(item => AvailabilityDbMapper.toAvailabilityEntity(item));
   }
+
+  async findAllActiveRules(): Promise<TherapistAvailabilityEntity[]> {
+    const list = await AvailabilityModel.find({ isActive: true });
+    return list.map(item => AvailabilityDbMapper.toAvailabilityEntity(item));
+  }
 }
 
 @injectable()

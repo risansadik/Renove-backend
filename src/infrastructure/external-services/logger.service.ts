@@ -5,8 +5,23 @@ import { injectable } from "inversify";
 
 const { combine, timestamp, errors, colorize, printf } = winston.format;
 
-const logFormat = printf(({ level, message, timestamp, stack }) => {
-  return `${timestamp} [${level}]: ${stack || message}`;
+const logFormat = printf((info) => {
+  const { level, message, timestamp, stack, ...meta } = info;
+  let logText = `${timestamp} [${level}]: ${stack || message}`;
+  const metaKeys = Object.keys(meta);
+  if (metaKeys.length > 0) {
+    const metaObj = meta as Record<string, unknown>;
+    if (metaObj.error instanceof Error) {
+      logText += `\n${metaObj.error.stack}`;
+    } else {
+      try {
+        logText += ` ${JSON.stringify(meta)}`;
+      } catch {
+        // ignore circular
+      }
+    }
+  }
+  return logText;
 });
 
 class LokiHttpTransport extends TransportStream {
@@ -80,7 +95,8 @@ export class Logger implements ILogger {
       }),
     ];
 
-    if (process.env.LOKI_HOST && process.env.LOKI_USER_ID && process.env.LOKI_API_TOKEN) {
+    const isLokiEnabled = process.env.NODE_ENV === "production" || process.env.ENABLE_LOKI === "true";
+    if (isLokiEnabled && process.env.LOKI_HOST && process.env.LOKI_USER_ID && process.env.LOKI_API_TOKEN) {
       transports.push(
         new LokiHttpTransport({
           host: process.env.LOKI_HOST,

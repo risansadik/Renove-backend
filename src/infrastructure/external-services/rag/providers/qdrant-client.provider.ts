@@ -16,6 +16,8 @@ export class QdrantClientProvider {
     this._client = new QdrantClient({
       url: url,
       apiKey: apiKey,
+      checkCompatibility: false,
+      timeout: 3000,
     });
   }
 

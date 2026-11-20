@@ -24,22 +24,35 @@ export class LangChainRagService implements IRagService {
     ) {}
 
     async generateLevels(input: RagInput): Promise<RawLevelPayload[]> {
-        await this._vectorStore.ensureCollection(COLLECTION_NAME, VECTOR_SIZE);
+        await this._vectorStore.ensureCollection(COLLECTION_NAME, VECTOR_SIZE).catch(() => {});
 
         const query = `${input.addictionType} addiction overcoming strategies habits ${input.interests.join(" ")}`;
-        const queryVector = await this._embedding.embed(query);
+        let queryVector: number[] = [];
+        try {
+            queryVector = await this._embedding.embed(query);
+        } catch (err) {
+            console.warn("[RagService] Embedding failed, proceeding with direct search:", err instanceof Error ? err.message : String(err));
+        }
 
-        let contextDocs = await this._vectorStore.searchWithScores(
-            COLLECTION_NAME, queryVector, TOP_K, RELEVANCE_THRESHOLD
-        );
+        let contextDocs: VectorDocument[] = [];
+        if (queryVector.length > 0) {
+            contextDocs = await this._vectorStore.searchWithScores(
+                COLLECTION_NAME, queryVector, TOP_K, RELEVANCE_THRESHOLD
+            ).catch(() => []);
+        }
 
         if (contextDocs.length === 0) {
-            await this.fetchAndUpsertFromSerper(query, input.addictionType);
-            contextDocs = await this._vectorStore.search(COLLECTION_NAME, queryVector, TOP_K);
-        } else {
+            const serperDocs = await this.fetchAndUpsertFromSerper(query, input.addictionType).catch(() => []);
+            if (queryVector.length > 0) {
+                contextDocs = await this._vectorStore.search(COLLECTION_NAME, queryVector, TOP_K).catch(() => []);
+            }
+            if (contextDocs.length === 0 && serperDocs.length > 0) {
+                contextDocs = serperDocs;
+            }
+        } else if (queryVector.length > 0) {
             contextDocs = await this.refreshDocumentsIfNeeded(
                 contextDocs, query, input.addictionType, queryVector
-            );
+            ).catch(() => contextDocs);
         }
 
         const context = contextDocs.length > 0
@@ -62,7 +75,9 @@ export class LangChainRagService implements IRagService {
 
         let parsed: unknown;
         try {
-            parsed = JSON.parse(raw.trim());
+            // Clean markdown code blocks if wrapped by the LLM
+            const clean = raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+            parsed = JSON.parse(clean);
         } catch {
             throw new InternalServerError("LLM returned malformed JSON. Please try again.");
         }
@@ -97,28 +112,33 @@ export class LangChainRagService implements IRagService {
         return staleCount > docs.length / 2;
     }
 
-    private async fetchAndUpsertFromSerper(query: string, addictionType: string): Promise<void> {
+    private async fetchAndUpsertFromSerper(query: string, addictionType: string): Promise<VectorDocument[]> {
         const searchResults = await this._search.search(query, 8);
-        if (searchResults.length === 0) return;
+        if (searchResults.length === 0) return [];
 
-        const vectors = await this._embedding.embedBatch(
-            searchResults.map((r) => `${r.title}. ${r.snippet}`)
-        );
+        let vectors: number[][] = [];
+        try {
+            vectors = await this._embedding.embedBatch(
+                searchResults.map((r) => `${r.title}. ${r.snippet}`)
+            );
+        } catch (err) {
+            console.warn("[RagService] embedBatch failed, using empty vectors:", err instanceof Error ? err.message : String(err));
+        }
 
-        await this._vectorStore.upsert(
-            COLLECTION_NAME,
-            searchResults.map((r, i) => ({
-                id: this.createDeterministicDocumentId(r.url),
-                text: `${r.title}. ${r.snippet}`,
-                vector: vectors[i],
-                metadata: {
-                    title: r.title,
-                    url: r.url,
-                    addictionType,
-                    indexedAt: Date.now(),
-                },
-            }))
-        );
+        const documents: VectorDocument[] = searchResults.map((r, i) => ({
+            id: this.createDeterministicDocumentId(r.url),
+            text: `${r.title}. ${r.snippet}`,
+            vector: vectors[i] ?? [],
+            metadata: {
+                title: r.title,
+                url: r.url,
+                addictionType,
+                indexedAt: Date.now(),
+            },
+        }));
+
+        await this._vectorStore.upsert(COLLECTION_NAME, documents).catch(() => {});
+        return documents;
     }
 
     private async refreshDocumentsIfNeeded(

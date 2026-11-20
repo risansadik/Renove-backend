@@ -1,35 +1,47 @@
 import { Redis } from "ioredis";
 
 let redisClient: Redis | null = null;
-
-const REDIS_DEFAULTS = {
-  MAX_RETRIES: 3,
-  RETRY_DELAY_FACTOR: 50,
-  MAX_RETRY_DELAY: 2000,
-};
+let hasLoggedError = false;
 
 export const initRedis = (): Redis => {
   if (!redisClient) {
     const redisUrl = process.env.REDIS_URL || "redis://127.0.0.1:6379";
-    
+
     redisClient = new Redis(redisUrl, {
-      maxRetriesPerRequest: REDIS_DEFAULTS.MAX_RETRIES,
+      maxRetriesPerRequest: 1,
+      enableOfflineQueue: false,
+      connectTimeout: 3000,
+      lazyConnect: false,
       retryStrategy(times) {
-        const delay = Math.min(times * REDIS_DEFAULTS.RETRY_DELAY_FACTOR, REDIS_DEFAULTS.MAX_RETRY_DELAY);
-        return delay;
+        if (times > 3) {
+          if (!hasLoggedError) {
+            console.warn("[Redis] Maximum reconnection attempts reached. Redis is unavailable; falling back to memory cache.");
+            hasLoggedError = true;
+          }
+          return null; // Stop retrying forever
+        }
+        return Math.min(times * 500, 2000);
       },
     });
 
     redisClient.on("connect", () => {
       console.log("Redis connected successfully");
+      hasLoggedError = false;
     });
 
     redisClient.on("error", (err) => {
-      console.error("Redis connection error:", err);
+      if (!hasLoggedError) {
+        console.warn(`[Redis] Connection warning (${err.message}). Using fallback memory cache.`);
+        hasLoggedError = true;
+      }
     });
   }
 
   return redisClient;
+};
+
+export const isRedisAvailable = (): boolean => {
+  return redisClient !== null && redisClient.status === "ready";
 };
 
 export { redisClient };

@@ -6,6 +6,7 @@ export interface IAvailabilityRepository {
   delete(id: string): Promise<boolean>;
   findById(id: string): Promise<TherapistAvailabilityEntity | null>;
   findByTherapistId(therapistId: string): Promise<TherapistAvailabilityEntity[]>;
+  findAllActiveRules(): Promise<TherapistAvailabilityEntity[]>;
 }
 
 export interface ISlotRepository {

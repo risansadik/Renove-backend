@@ -18,24 +18,32 @@ export class QdrantVectorStoreService implements IVectorStoreService {
     }
 
     async ensureCollection(collectionName: string, vectorSize: number): Promise<void> {
-        const { collections } = await this._client.getCollections();
-        const exists = collections.some((c) => c.name === collectionName);
-        if (!exists) {
-            await this._client.createCollection(collectionName, {
-                vectors: { size: vectorSize, distance: "Cosine" },
-            });
+        try {
+            const { collections } = await this._client.getCollections();
+            const exists = collections.some((c) => c.name === collectionName);
+            if (!exists) {
+                await this._client.createCollection(collectionName, {
+                    vectors: { size: vectorSize, distance: "Cosine" },
+                });
+            }
+        } catch (err) {
+            console.warn("[Qdrant] ensureCollection skipped / unavailable:", err instanceof Error ? err.message : String(err));
         }
     }
 
     async upsert(collectionName: string, documents: VectorDocument[]): Promise<void> {
-        await this._client.upsert(collectionName, {
-            wait: true,
-            points: documents.map((doc) => ({
-                id: doc.id,
-                vector: doc.vector,
-                payload: { text: doc.text, ...doc.metadata },
-            })),
-        });
+        try {
+            await this._client.upsert(collectionName, {
+                wait: true,
+                points: documents.map((doc) => ({
+                    id: doc.id,
+                    vector: doc.vector,
+                    payload: { text: doc.text, ...doc.metadata },
+                })),
+            });
+        } catch (err) {
+            console.warn("[Qdrant] upsert skipped / unavailable:", err instanceof Error ? err.message : String(err));
+        }
     }
 
     async search(
@@ -43,18 +51,23 @@ export class QdrantVectorStoreService implements IVectorStoreService {
         vector: number[],
         topK: number
     ): Promise<VectorDocument[]> {
-        const results = await this._client.search(collectionName, {
-            vector,
-            limit: topK,
-            with_payload: true,
-        });
-        return results.map((r) => ({
-            id: String(r.id),
-            text: String(r.payload?.text ?? ""),
-            vector: [],
-            metadata: r.payload as Record<string, unknown>,
-            score: r.score,
-        }));
+        try {
+            const results = await this._client.search(collectionName, {
+                vector,
+                limit: topK,
+                with_payload: true,
+            });
+            return results.map((r) => ({
+                id: String(r.id),
+                text: String(r.payload?.text ?? ""),
+                vector: [],
+                metadata: r.payload as Record<string, unknown>,
+                score: r.score,
+            }));
+        } catch (err) {
+            console.warn("[Qdrant] search fallback (empty):", err instanceof Error ? err.message : String(err));
+            return [];
+        }
     }
 
     async searchWithScores(
@@ -63,26 +76,35 @@ export class QdrantVectorStoreService implements IVectorStoreService {
         topK: number,
         scoreThreshold: number
     ): Promise<VectorDocument[]> {
-        const results = await this._client.search(collectionName, {
-            vector,
-            limit: topK,
-            with_payload: true,
-            score_threshold: scoreThreshold,
-        });
-        return results.map((r) => ({
-            id: String(r.id),
-            text: String(r.payload?.text ?? ""),
-            vector: [],
-            metadata: r.payload as Record<string, unknown>,
-            score: r.score,
-        }));
+        try {
+            const results = await this._client.search(collectionName, {
+                vector,
+                limit: topK,
+                with_payload: true,
+                score_threshold: scoreThreshold,
+            });
+            return results.map((r) => ({
+                id: String(r.id),
+                text: String(r.payload?.text ?? ""),
+                vector: [],
+                metadata: r.payload as Record<string, unknown>,
+                score: r.score,
+            }));
+        } catch (err) {
+            console.warn("[Qdrant] searchWithScores fallback (empty):", err instanceof Error ? err.message : String(err));
+            return [];
+        }
     }
 
     async deleteByIds(collectionName: string, ids: string[]): Promise<void> {
         if (ids.length === 0) return;
-        await this._client.delete(collectionName, {
-            wait: true,
-            points: ids,
-        });
+        try {
+            await this._client.delete(collectionName, {
+                wait: true,
+                points: ids,
+            });
+        } catch (err) {
+            console.warn("[Qdrant] deleteByIds skipped / unavailable:", err instanceof Error ? err.message : String(err));
+        }
     }
 }

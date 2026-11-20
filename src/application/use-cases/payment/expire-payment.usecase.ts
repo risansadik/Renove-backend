@@ -34,11 +34,13 @@ export class ExpirePaymentUseCase implements IExpirePaymentUseCase{
         const slotId = typeof booking.slotId === "object" && booking.slotId !== null
           ? (booking.slotId as {id : string}).id
           : (booking.slotId as string);
-        await this._slotRepo.updateStatus(slotId, SLOT_STATUS.AVAILABLE);
+        if (slotId && typeof slotId === "string" && slotId.trim() !== "") {
+          await this._slotRepo.updateStatus(slotId, SLOT_STATUS.AVAILABLE);
+        }
 
         await this._paymentRepo.failUnpaidByBookingId(bookingId);
 
-        this._logger.info(`Expired booking ${bookingId} and released slot ${slotId}`);
+        this._logger.info(`Expired booking ${bookingId} and released slot ${slotId || "none"}`);
       });
 
     const results = await Promise.allSettled(expirationJobs);

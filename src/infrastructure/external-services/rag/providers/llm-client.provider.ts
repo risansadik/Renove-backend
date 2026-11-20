@@ -4,14 +4,21 @@ import { PromptTemplate } from "@langchain/core/prompts";
 import { BaseMessage } from "@langchain/core/messages";
 import { NON_TRANSIENT_STATUS_CODES, TRANSIENT_ERROR_KEYWORDS, TRANSIENT_ERROR_NAME_KEYWORDS, TRANSIENT_STATUS_CODES } from "@shared/constants";
 
-const PRIMARY_MODEL = process.env.LLM_MODEL_NAME || "gemini-2.5-flash";
+const PRIMARY_MODEL = process.env.LLM_MODEL_NAME || "gemini-3.5-flash-lite";
 
 const FALLBACK_MODELS: string[] = (process.env.LLM_FALLBACK_MODELS ?? "")
   .split(",")
   .map((m) => m.trim())
   .filter(Boolean);
 
-const FREE_MODELS: string[] = [PRIMARY_MODEL, ...FALLBACK_MODELS];
+const FREE_MODELS: string[] = Array.from(new Set([
+  PRIMARY_MODEL,
+  ...FALLBACK_MODELS,
+  "gemini-3.5-flash",
+  "gemini-3.6-flash",
+  "gemini-flash-latest",
+  "gemini-3.8-flash"
+])).filter(Boolean);
 
 function isTransientError(err: unknown): boolean {
   if (!(err instanceof Error)) return false;
@@ -20,6 +27,11 @@ function isTransientError(err: unknown): boolean {
     (err as unknown as Record<string, unknown>)["status"] as number | undefined ??
     (err as unknown as Record<string, unknown>)["statusCode"] as number | undefined;
 
+  // 401 and 403 are auth/permission errors that will never succeed on other models
+  if (status === 401 || status === 403) return false;
+  // 404 means model is discontinued/not found, 429 is rate limit, 503 is high demand, 500 is internal error
+  if (status === 404 || status === 429 || status === 500 || status === 503) return true;
+
   if (status !== undefined && NON_TRANSIENT_STATUS_CODES.has(status)) return false;
   if (status !== undefined && TRANSIENT_STATUS_CODES.has(status)) return true;
 
@@ -27,6 +39,10 @@ function isTransientError(err: unknown): boolean {
   const name = err.name.toLowerCase();
 
   return (
+    msg.includes("404") ||
+    msg.includes("not found") ||
+    msg.includes("unavailable") ||
+    msg.includes("high demand") ||
     TRANSIENT_ERROR_NAME_KEYWORDS.some((k) => name.includes(k)) ||
     TRANSIENT_ERROR_KEYWORDS.some((k) => msg.includes(k))
   );
