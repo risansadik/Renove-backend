@@ -1,5 +1,11 @@
 FROM node:22-alpine AS builder
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci
+COPY . .
+RUN npm run build
 
+FROM node:22-alpine AS runtime
 WORKDIR /app
 
 RUN wget -q -t3 'https://packages.doppler.com/public/cli/rsa.8004D9FF50437357.key' -O /etc/apk/keys/cli@doppler-8004D9FF50437357.rsa.pub
@@ -7,23 +13,8 @@ RUN echo 'https://packages.doppler.com/public/cli/alpine/any-version/main' >> /e
 RUN apk add --no-cache doppler
 
 COPY package*.json ./
-
-RUN npm ci
-
-COPY . .
-
-RUN npm run build
-
-FROM node:22-alpine AS runtime
-
-WORKDIR /app
-
-COPY package*.json ./
-
 RUN npm ci --omit=dev
-
 COPY --from=builder /app/dist ./dist
 
 EXPOSE 5000
-
-CMD ["doppler", "run", "--", "npm", "start"]
+CMD ["sh", "-c", "doppler run -- npm start"]
