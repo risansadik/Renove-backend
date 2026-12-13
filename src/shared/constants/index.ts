@@ -130,11 +130,7 @@ export const AUTH_CONFIG = {
 export const MAIL_CONFIG = {
   BRAND_NAME: "reNove",
   BRAND_COLOR: "#6c47ff",
-  FROM: process.env.SMTP_FROM,
-  HOST: process.env.SMTP_HOST,
-  PORT: Number(process.env.SMTP_PORT) || 587,
-  USER: process.env.SMTP_USER,
-  PASS: process.env.SMTP_PASS,
+  FROM: "reNove <noreply@mail.renove.binsadik.online>",
 } as const;
 
 export const GOOGLE_CONFIG = {
