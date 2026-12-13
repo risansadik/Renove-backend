@@ -48,7 +48,10 @@ export class EmailService implements IEmailService {
         throw new Error(`Resend API error (${response.status}): ${errorDetails}`);
       }
     } catch (error) {
-      this._logger.error("Email send failed:", error);
+      this._logger.error("Email send failed:", {
+  message: error instanceof Error ? error.message : String(error),
+  stack: error instanceof Error ? error.stack : undefined,
+});
       throw new AppError(
         "Failed to send email",
         HttpStatus.INTERNAL_SERVER_ERROR,
