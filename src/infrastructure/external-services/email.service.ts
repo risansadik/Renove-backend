@@ -1,20 +1,10 @@
+
 import { inject, injectable } from "inversify";
-import nodemailer from "nodemailer";
-import { HttpStatus, MAIL_CONFIG } from "../../shared/constants/index";
+import { MAIL_CONFIG, HttpStatus } from "../../shared/constants/index";
 import type { IEmailService } from "../../application/interfaces/services/IEmailService";
 import { AppError } from "../../shared/utils/AppError";
 import { TYPES } from "../../shared/constants/tokens";
 import type { ILogger } from "../../application/interfaces/services/ILoggerService";
-
-const transporter = nodemailer.createTransport({
-  host: MAIL_CONFIG.HOST,
-  port: MAIL_CONFIG.PORT,
-  secure: MAIL_CONFIG.PORT === 465,
-  auth: {
-    user: MAIL_CONFIG.USER,
-    pass: MAIL_CONFIG.PASS,
-  },
-});
 
 const emailLayout = (content: string) => `
   <div style="font-family: sans-serif; max-width: 480px; margin: auto; padding: 20px; border: 1px solid #eee; border-radius: 10px;">
@@ -25,24 +15,46 @@ const emailLayout = (content: string) => `
   </div>
 `;
 
-
 @injectable()
 export class EmailService implements IEmailService {
   constructor(
     @inject(TYPES.Logger) private readonly _logger: ILogger,
-  ) { }
+  ) {}
 
   private async sendMail(to: string, subject: string, html: string): Promise<void> {
-    await transporter.sendMail({
-      from: MAIL_CONFIG.FROM,
-      to,
-      subject,
-      html: emailLayout(html),
-    }).catch((error) => {
+    try {
+      const apiKey = process.env.RESEND_API_KEY;
+
+      if (!apiKey) {
+        throw new Error("RESEND_API_KEY is not configured");
+      }
+
+      const response = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          from: MAIL_CONFIG.FROM,
+          to: [to],
+          subject,
+          html: emailLayout(html),
+        }),
+      });
+
+      if (!response.ok) {
+        const errorDetails = await response.text();
+        throw new Error(`Resend API error (${response.status}): ${errorDetails}`);
+      }
+    } catch (error) {
       this._logger.error("Email send failed:", error);
-      throw new AppError("Failed to send email", HttpStatus.INTERNAL_SERVER_ERROR);
-    });
-  };
+      throw new AppError(
+        "Failed to send email",
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    }
+  }
 
   public async sendOtpEmail(email: string, otp: string, name: string): Promise<void> {
     const content = `
