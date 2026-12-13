@@ -111,3 +111,5 @@ Renove is engineered for scalability, maintainability, and strict separation of 
 <div align="center">
   <i>Engineering modern solutions for human recovery.</i>
 </div>
+
+Backend deployment is managed through GitHub Actions.
