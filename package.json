@@ -12,7 +12,6 @@
     "lint": "eslint . --ext .ts"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1057.0",
     "@emnapi/core": "^1.11.1",
     "@emnapi/runtime": "^1.11.1",
     "@emnapi/wasi-threads": "^1.2.2",
@@ -21,6 +20,7 @@
     "@qdrant/js-client-rest": "^1.18.0",
     "@types/node-cron": "^3.0.11",
     "bcryptjs": "^2.4.3",
+    "cloudinary": "^2.12.0",
     "cookie-parser": "^1.4.6",
     "cors": "^2.8.5",
     "date-fns": "^4.1.0",
@@ -33,7 +33,7 @@
     "langchain": "^1.4.4",
     "mongoose": "^8.0.3",
     "multer": "^2.1.1",
-    "multer-s3": "^3.0.1",
+    "multer-storage-cloudinary": "^4.0.0",
     "node-cron": "^4.2.1",
     "redis": "^5.12.1",
     "reflect-metadata": "^0.2.2",

@@ -138,13 +138,6 @@ export const GOOGLE_CONFIG = {
   CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET || "",
 } as const;
 
-export const S3_CONFIG = {
-  REGION: process.env.AWS_REGION || "us-east-1",
-  ACCESS_KEY: process.env.AWS_ACCESS_KEY_ID || "",
-  SECRET_KEY: process.env.AWS_SECRET_ACCESS_KEY || "",
-  BUCKET_NAME: process.env.AWS_S3_BUCKET_NAME || "",
-} as const;
-
 export const MESSAGES = {
   AUTH: {
     REGISTER_SUCCESS: "Registration successful. Please verify your email.",

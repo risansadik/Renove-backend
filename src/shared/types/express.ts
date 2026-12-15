@@ -19,4 +19,5 @@ export interface AuthRequest extends Request {
 
 export interface S3File extends Express.Multer.File {
   location: string;
+  path: string;
 }
