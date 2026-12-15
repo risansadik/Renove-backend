@@ -1,5 +1,6 @@
 import type { IAvailabilityRepository, ISlotRepository } from "../../../domain/repositories/availability.repository";
 import { SlotGenerator } from "../../../shared/utils/slot-generator";
+import { fromZonedTime, toZonedTime } from "date-fns-tz";
 import { addDays, startOfDay } from "date-fns";
 import { AppError } from "../../../shared/utils/AppError";
 import { HttpStatus } from "../../../shared/constants/index";
@@ -17,7 +18,10 @@ export class CreateAvailabilityUseCase implements ICreateAvailabilityUseCase {
   ) { }
 
   async execute(data: CreateAvailabilityDTO) {
-    const genStartDate = startOfDay(new Date());
+    const genStartDate = fromZonedTime(
+      startOfDay(toZonedTime(new Date(), "Asia/Kolkata")),
+      "Asia/Kolkata"
+    );
     const genEndDate = data.endDate ? new Date(data.endDate) : addDays(genStartDate, 60);
 
     // 1. Generate proposed slots
@@ -66,7 +70,7 @@ export class CreateAvailabilityUseCase implements ICreateAvailabilityUseCase {
     // 4. Create availability if validation passes
     const availability = await this._availabilityRepo.create({
       ...data,
-      timezone: "UTC",
+      timezone: "Asia/Kolkata",
       isActive: true
     });
 

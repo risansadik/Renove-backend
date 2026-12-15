@@ -48,9 +48,7 @@ export const initCronJobs = () => {
     } catch (error) {
       logger.error("Error in Daily Slot Maintenance Cron Job", { error });
     }
-  }, {
-    timezone: "Etc/UTC"
-  });
+  }, { timezone: "Asia/Kolkata" });
 
   logger.info("Cron Jobs Initialized");
 };

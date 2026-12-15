@@ -1,20 +1,25 @@
 import * as rruleModule from "rrule";
 import type { RRule } from "rrule";
+import { fromZonedTime, toZonedTime } from "date-fns-tz";
+import { startOfDay, addDays } from "date-fns";
 
-const rrulePkg = (rruleModule as unknown as { default?: { default?: { rrulestr: (s: string) => RRule }; rrulestr?: (s: string) => RRule }; rrulestr?: (s: string) => RRule });
-const rrulestr = (rrulePkg.default?.default?.rrulestr || rrulePkg.default?.rrulestr || rrulePkg.rrulestr)!;
+const rrulePkg = rruleModule as unknown as {
+  default?: {
+    default?: { rrulestr: (s: string) => RRule };
+    rrulestr?: (s: string) => RRule;
+  };
+  rrulestr?: (s: string) => RRule;
+};
 
-import { startOfDay, isAfter, format } from "date-fns";
+const rrulestr = (
+  rrulePkg.default?.default?.rrulestr ||
+  rrulePkg.default?.rrulestr ||
+  rrulePkg.rrulestr
+)!;
+
+const TIMEZONE = "Asia/Kolkata";
 
 export class SlotGenerator {
-  /**
-   * Generates slots for a given availability rule within a date range.
-   * @param rule RRULE string
-   * @param startDate Start date for generation
-   * @param endDate End date for generation
-   * @param startTime HH:mm
-   * @param endTime HH:mm
-   */
   static generateSlots(
     ruleStr: string,
     startDate: Date,
@@ -22,36 +27,61 @@ export class SlotGenerator {
     startTimeStr: string,
     endTimeStr: string
   ): { start: Date; end: Date }[] {
-    // Ensure the rule has a DTSTART if not present, otherwise between() might fail
+    const localStart = toZonedTime(startDate, TIMEZONE);
+    const localEnd = toZonedTime(endDate, TIMEZONE);
+
     let finalRuleStr = ruleStr;
+
     if (!ruleStr.includes("DTSTART")) {
-      // Use floating time (no Z) to ensure it's relative to the day, not UTC
-      const dtStart = format(startOfDay(startDate), "yyyyMMdd'T'HHmmss");
-      // Ensure the recurrence part is prefixed with RRULE: for valid multi-line iCalendar format
-      const rrulePart = ruleStr.startsWith("RRULE:") ? ruleStr : `RRULE:${ruleStr}`;
-      finalRuleStr = `DTSTART:${dtStart}\n${rrulePart}`;
+      const dtStart = startOfDay(localStart);
+      const year = dtStart.getFullYear();
+      const month = String(dtStart.getMonth() + 1).padStart(2, "0");
+      const day = String(dtStart.getDate()).padStart(2, "0");
+
+      const rrulePart = ruleStr.startsWith("RRULE:")
+        ? ruleStr
+        : `RRULE:${ruleStr}`;
+
+      finalRuleStr = `DTSTART:${year}${month}${day}T000000\n${rrulePart}`;
     }
 
     const rule = rrulestr(finalRuleStr);
-    
-    const searchStart = startOfDay(startDate);
-    const occurrences = rule.between(searchStart, endDate, true);
 
-    const slots: { start: Date; end: Date }[] = [];
+    const occurrences = rule.between(
+      startOfDay(localStart),
+      addDays(startOfDay(localEnd), 1),
+      true
+    );
+
     const [startH, startM] = startTimeStr.split(":").map(Number);
     const [endH, endM] = endTimeStr.split(":").map(Number);
 
-    occurrences.forEach((occ) => {
-      const slotStart = new Date(occ);
-      slotStart.setHours(startH, startM, 0, 0);
+    const now = new Date();
+    const slots: { start: Date; end: Date }[] = [];
 
-      const slotEnd = new Date(occ);
-      slotEnd.setHours(endH, endM, 0, 0);
+    for (const occurrence of occurrences) {
+      const localDate = toZonedTime(occurrence, TIMEZONE);
+      const year = localDate.getFullYear();
+      const month = String(localDate.getMonth() + 1).padStart(2, "0");
+      const day = String(localDate.getDate()).padStart(2, "0");
 
-      if (isAfter(slotStart, new Date())) {
+      const startLocal = new Date(
+        year, month ? Number(month) - 1 : 0, day ? Number(day) : 1,
+        startH, startM, 0, 0
+      );
+
+      const endLocal = new Date(
+        year, Number(month) - 1, Number(day),
+        endH, endM, 0, 0
+      );
+
+      const slotStart = fromZonedTime(startLocal, TIMEZONE);
+      const slotEnd = fromZonedTime(endLocal, TIMEZONE);
+
+      if (slotEnd > slotStart && slotStart > now) {
         slots.push({ start: slotStart, end: slotEnd });
       }
-    });
+    }
 
     return slots;
   }
