@@ -34,14 +34,22 @@ export const initCronJobs = () => {
     });
   });
 
-  // Run slot forward-sync daily at midnight to maintain a rolling 30-day window
   cron.schedule("0 0 * * *", async () => {
     try {
+      const deleted = await slotRepo.deletePastAvailableSlots(
+        new Date(new Date().setUTCHours(0, 0, 0, 0))
+      );
+
+      logger.info(`Daily cleanup: permanently deleted ${deleted} past available slots.`);
+
       const created = await getAvailableSlotsUC.syncAllTherapistsFutureSlots(30);
-      logger.info(`Daily slot maintenance: synced ${created} future slots.`);
+
+      logger.info(`Daily slot maintenance: generated ${created} future slots.`);
     } catch (error) {
       logger.error("Error in Daily Slot Maintenance Cron Job", { error });
     }
+  }, {
+    timezone: "Etc/UTC"
   });
 
   logger.info("Cron Jobs Initialized");

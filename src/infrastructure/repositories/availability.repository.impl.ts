@@ -71,7 +71,7 @@ export class SlotRepository implements ISlotRepository {
     }).sort({ startTime: 1 });
     return slots.map(s => AvailabilityDbMapper.toSlotEntity(s));
   }
-  
+
   async findByTherapistIdAndDateRange(therapistId: string, startDate: Date, endDate: Date): Promise<TherapistSlotEntity[]> {
     const slots = await SlotModel.find({
       therapistId,
@@ -79,6 +79,15 @@ export class SlotRepository implements ISlotRepository {
       endTime: { $gt: startDate }
     }).sort({ startTime: 1 });
     return slots.map(s => AvailabilityDbMapper.toSlotEntity(s));
+  }
+
+  async deletePastAvailableSlots(cutoff: Date): Promise<number> {
+    const result = await SlotModel.deleteMany({
+      status: "AVAILABLE",
+      endTime: { $lt: cutoff }
+    });
+
+    return result.deletedCount;
   }
 
   async deleteByAvailabilityId(availabilityId: string): Promise<void> {
